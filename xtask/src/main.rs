@@ -88,6 +88,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("ui-egui", 5),
     ("automation", 5),
     ("filmcraft", 6),
+    ("ohos", 6),
     ("cli", 6),
     ("web", 6),
 ];
@@ -108,6 +109,7 @@ const SAME_LAYER: &[(&str, &str)] = &[
     ("scopes", "gpu"),
     ("gpu", "render"),
     ("cli", "filmcraft"),
+    ("ohos", "filmcraft"),
     ("tts", "tts-text"),
 ];
 

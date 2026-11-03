@@ -64,5 +64,5 @@ tempfile = "3"
 serde_json = { workspace = true }
 toml = "1"
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_env = "ohos")))'.dependencies]
 craft-update = { workspace = true }

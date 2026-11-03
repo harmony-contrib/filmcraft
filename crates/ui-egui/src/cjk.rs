@@ -89,6 +89,10 @@ pub(crate) fn korean_available() -> bool {
 /// Whether [`install`] has a Chinese face to add: craft-fonts Hans/Hant faces, or an installed
 /// system face (scanned once per process). The Simplified Chinese interface needs one.
 pub(crate) fn available() -> bool {
+    #[cfg(target_env = "ohos")]
+    if !ohos_fonts().is_empty() {
+        return true;
+    }
     craft_fonts().next().is_some() || system_font().is_some()
 }
 
@@ -130,7 +134,40 @@ fn install_thai(fonts: &mut FontDefinitions) {
     }
 }
 
+#[cfg(target_env = "ohos")]
+fn ohos_fonts() -> &'static Vec<Arc<FontData>> {
+    use std::io::Read;
+    static FONTS: OnceLock<Vec<Arc<FontData>>> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        ["/system/fonts/HarmonyOS_Sans_SC.ttf", "/system/fonts/HarmonyOS_Sans_TC.ttf"]
+            .into_iter()
+            .filter_map(|path| {
+                let file = std::fs::File::open(path).ok()?;
+                let limit = 32 * 1024 * 1024;
+                let mut bytes = Vec::new();
+                file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+                if bytes.is_empty() || bytes.len() as u64 > limit {
+                    log::warn!("Cannot load OpenHarmony CJK font {path}: empty or larger than 32 MiB");
+                    return None;
+                }
+                Some(Arc::new(FontData::from_owned(bytes)))
+            })
+            .collect()
+    })
+}
+
 fn install_chinese(fonts: &mut FontDefinitions) {
+    #[cfg(target_env = "ohos")]
+    if !ohos_fonts().is_empty() && craft_fonts().next().is_none() {
+        for (index, font) in ohos_fonts().iter().enumerate() {
+            let name = format!("ohos-chinese-{index}");
+            fonts.font_data.insert(name.clone(), Arc::clone(font));
+            for stack in fonts.families.values_mut() {
+                stack.push(name.clone());
+            }
+        }
+        return;
+    }
     let chinese: Vec<_> = craft_fonts().collect();
     if chinese.is_empty() {
         if let Some(font) = system_font() {

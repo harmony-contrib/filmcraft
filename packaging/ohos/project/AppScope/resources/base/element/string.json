@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "app_name",
+      "value": "FilmCraft"
+    },
+    {
+      "name": "clipboard_reason",
+      "value": "Paste media files and images into FilmCraft."
+    }
+  ]
+}

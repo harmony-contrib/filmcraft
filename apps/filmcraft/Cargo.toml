@@ -12,6 +12,8 @@ workspace = true
 
 [features]
 default = []
+# Opt-in, authenticated loopback control for OpenHarmony validation builds.
+ohos-control = []
 # Speech-to-text (Text panel ▸ Transcribe) with Whisper on the CPU, and model downloads.
 whisper = ["filmcraft-engine/whisper", "filmcraft-engine/speech-download"]
 # Natural Text to Speech voices (Kokoro-82M on the CPU, downloaded on first use).
@@ -25,21 +27,14 @@ filmcraft-render = { workspace = true }
 filmcraft-time = { workspace = true }
 filmcraft-gpu = { workspace = true }
 filmcraft-ui-egui = { workspace = true }
-filmcraft-platform = { workspace = true }
 egui = { workspace = true }
-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11"] }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard"] }
 serde_json = { workspace = true }
 # Constant-time comparison of control-channel credentials.
 subtle = "2.6"
 log = { workspace = true }
-rfd = { workspace = true }
-cpal = "0.16"
-# Files and images on the system clipboard for Paste (#611); egui already uses it for text.
-arboard = "3"
 chrono = { workspace = true, features = ["clock"] }
 sys-locale = "0.3"
-# Help menu / About / Discord links in the system browser (MIT; as PhotoCraft).
-open = "5"
 
 [dev-dependencies]
 glob = "0.3"
@@ -54,10 +49,10 @@ objc2 = "0.6"
 # Same winit as eframe: macOS event-loop options (no app activation when driven by an agent).
 winit = { version = "0.30", default-features = false }
 
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+[target.'cfg(all(unix, not(target_os = "macos"), not(target_env = "ohos")))'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["x11"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
 # Settings ▸ Appearance ▸ Sync with system: the XDG desktop portal's colour scheme. The zbus the
 # portal file dialogs (rfd) and accesskit already use.
 zbus = "5.19"
@@ -68,3 +63,20 @@ winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 craft-update = { workspace = true }
+
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+filmcraft-platform = { workspace = true }
+eframe = { workspace = true, features = ["wayland", "x11"] }
+rfd = { workspace = true }
+cpal = "0.16"
+arboard = "3"
+open = "5"
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+openharmony-ability = "1.0.0-beta.5"
+ohos-hilog-binding = { version = "0.2.3", features = ["log"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "extended-plugins"] }
+craft-font-catalog = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "c5a1cbfb5f9049f9270955caffb5bee5997aebf7", default-features = false }
+filmcraft-format = { workspace = true }
+filmcraft-text = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }

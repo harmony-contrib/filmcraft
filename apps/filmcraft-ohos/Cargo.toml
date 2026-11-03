@@ -1,0 +1,32 @@
+[package]
+name = "filmcraft-ohos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OpenHarmony EntryAbility CDYLIB shim for FilmCraft"
+
+[lib]
+crate-type = ["cdylib"]
+
+# The workspace sets `unsafe_code = "forbid"`, while `#[ability]` expands N-API module
+# registration glue that contains `unsafe` blocks. Keep that single macro expansion in this
+# dedicated CDYLIB crate with `unsafe_code = "deny"` and everything else in `filmcraft` under
+# `forbid(unsafe_code)`.
+[lints.rust]
+unsafe_code = "deny"
+
+[features]
+default = []
+ohos-control = ["filmcraft/ohos-control"]
+
+[target.'cfg(target_env = "ohos")'.dependencies]
+filmcraft = { path = "../filmcraft" }
+log.workspace = true
+openharmony-ability = "1.0.0-beta.5"
+openharmony-ability-derive = "1.0.0-beta.5"
+napi-ohos = "1.2"
+napi-derive-ohos = "1.2"
+ohos-hilog-binding = { version = "0.2.3", features = ["log"] }
+
+[build-dependencies]
+napi-build-ohos = "1.2"
