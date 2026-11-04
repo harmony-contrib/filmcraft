@@ -49,3 +49,11 @@ RUSTUP_TOOLCHAIN=stable cargo clippy --workspace --all-targets -- -D warnings
 
 Compilation and HAP assembly do not establish device runtime correctness. Device installation
 and runtime validation are separate work.
+
+## Embedding in another application
+
+A host may set `HostHooks::branding` to `filmcraft_ui_egui::Branding { name, icon_png,
+attribution }`. The Home and About marks use its icon, About keeps upstream contributor/model
+credits, and the community badge opens the host's About window. The About menu item and
+recovery/error/update dialogs also use the host identity. With `None`, upstream behavior is preserved. Independent applications should depend on `filmcraft-ui-egui` with
+`default-features = false` to exclude the `upstream-branding` ArtCraft trademark image bytes.

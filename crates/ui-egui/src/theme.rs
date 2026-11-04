@@ -681,7 +681,9 @@ mod tests {
                 // craft-fonts) and the Hangul face (none is in craft-fonts)
                 let stack: Vec<&String> = stack
                     .iter()
-                    .filter(|n| !crate::rtl::is_system_face(n) && n.as_str() != crate::cjk::KOREAN_FACE && n.as_str() != crate::cjk::THAI_FACE)
+                    .filter(|n| {
+                        !crate::rtl::is_system_face(n) && ![crate::cjk::KOREAN_FACE, crate::cjk::THAI_FACE, crate::cjk::DEVANAGARI_FACE].contains(&n.as_str())
+                    })
                     .collect();
                 let first = stack.iter().position(|n| n.starts_with("craft:")).unwrap_or(stack.len());
                 assert!(first > 0 && stack[first..].iter().all(|n| n.starts_with("craft:")), "{family:?}: {stack:?}");
@@ -702,6 +704,27 @@ mod tests {
         assert!(galley.size().x > 13.0 * 4.0, "{:?}", galley.size());
     }
 
+    /// Localized font names must not panic while the font picker lays out its options.
+    #[test]
+    fn devanagari_font_names_render_in_every_theme_family() {
+        if !crate::cjk::devanagari_available() {
+            eprintln!("SKIPPED: no craft-fonts or installed Devanagari font");
+            return;
+        }
+        let ctx = installed();
+        ctx.fonts_mut(|fonts| {
+            for family in font_families() {
+                let font = FontId::new(13.0, family);
+                for ch in "इदेवनागरी".chars() {
+                    assert!(fonts.has_glyph(&font, ch), "missing {ch} in {font:?}");
+                }
+                let galley = fonts.layout_no_wrap("इदेवनागरी".into(), font.clone(), Color32::WHITE);
+                assert!(galley.size().x > 0.0, "empty Devanagari font name in {font:?}");
+            }
+        });
+        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+    }
+
     /// Latin text keeps its UI faces, with or without craft-fonts and system Chinese fonts.
     #[test]
     fn works_without_craft_fonts() {
@@ -709,7 +732,8 @@ mod tests {
         let n = filmcraft_text::fonts::craft_japanese().count()
             + crate::cjk::craft_fonts().count()
             + crate::rtl::craft_fonts().count()
-            + crate::cjk::thai_craft_fonts().count();
+            + crate::cjk::thai_craft_fonts().count()
+            + crate::cjk::devanagari_craft_fonts().count();
         ctx.fonts_mut(|fonts| {
             let defs = fonts.definitions().clone();
             assert_eq!(defs.font_data.keys().filter(|k| k.starts_with("craft:")).count(), n);

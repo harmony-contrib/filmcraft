@@ -113,7 +113,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
     #[cfg(any(target_arch = "wasm32", target_env = "ohos"))]
     if app.updates_rt.manual_window_open {
         let mut open = true;
-        egui::Window::new(crate::i18n::t("FilmCraft Updates"))
+        egui::Window::new(crate::brand::text(app.hooks.branding.as_ref(), crate::i18n::t("FilmCraft Updates")).as_ref())
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -123,7 +123,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
                 #[cfg(target_arch = "wasm32")]
                 ui.label(crate::i18n::t("Update check is not supported in the web browser."));
                 #[cfg(target_env = "ohos")]
-                ui.label("Install FilmCraft updates through your OpenHarmony application distributor.");
+                ui.label(format!("Install {} updates through your OpenHarmony application distributor.", crate::brand::name(app.hooks.branding.as_ref())));
                 ui.add_space(8.0);
                 if ui.button(crate::i18n::t("OK")).clicked() {
                     app.updates_rt.manual_window_open = false;

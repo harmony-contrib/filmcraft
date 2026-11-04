@@ -40,6 +40,7 @@ macro_rules! tlf {
 
 pub mod automation;
 pub mod brand;
+pub use brand::Branding;
 pub mod calc;
 pub mod capture;
 mod cjk;

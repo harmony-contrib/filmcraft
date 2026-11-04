@@ -38,7 +38,7 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
     let mut open = true;
     match d {
         Dialog::About => {
-            egui::Window::new(tl!("About FilmCraft"))
+            egui::Window::new(crate::brand::text(app.hooks.branding.as_ref(), tl!("About FilmCraft")).as_ref())
                 .id(egui::Id::unique("About FilmCraft"))
                 .open(&mut open)
                 .collapsible(false)
@@ -467,10 +467,15 @@ fn about_tab(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     ui.set_width(380.0);
     // ArtCraft wordmark (first-party trademark, docs/brand/).
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::hover());
-    crate::brand::paint_wordmark(ui, egui::pos2(r.min.x, r.center().y), 20.0, app.ui.dark);
+    crate::brand::paint_wordmark(ui, egui::pos2(r.min.x, r.center().y), 20.0, app.ui.dark, app.hooks.branding.as_ref());
     ui.add_space(6.0);
-    ui.heading("FilmCraft");
+    ui.heading(crate::brand::name(app.hooks.branding.as_ref()));
     ui.label(tlf!("Version {version}", version = env!("CARGO_PKG_VERSION")));
+    if let Some(branding) = app.hooks.branding {
+        ui.label(branding.attribution);
+        ui.label(tl!("MIT OR Apache-2.0. Fonts: Inter, Noto Serif and JetBrains Mono (SIL OFL 1.1)."));
+        return;
+    }
     ui.label(tl!("A clean-room, pure-Rust non-linear video editor. Part of the ArtCraft family."));
     ui.add_space(10.0);
     let mut link = |ui: &mut egui::Ui, id: &str, icon: Icon, label: &str, url: &str, primary: bool| {

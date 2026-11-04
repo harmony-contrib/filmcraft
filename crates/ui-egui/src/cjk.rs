@@ -1,4 +1,4 @@
-//! Chinese fallback fonts for document text in the interface, independent of UI language.
+//! Script fallback fonts for document text in the interface, independent of UI language.
 //! Optional craft-fonts are preferred; native builds without them reuse one installed face.
 
 use std::sync::{Arc, OnceLock};
@@ -32,6 +32,25 @@ const KOREAN_PREFERRED: &[&str] = &["Malgun Gothic", "Apple SD Gothic Neo", "Not
 // drew as boxes (#3374).
 const THAI_SAMPLE: &str = "ภาพถ่ายภาษาไทย";
 const THAI_PREFERRED: &[&str] = &["Noto Sans Thai", "Thonburi", "Leelawadee UI", "Leelawadee", "Tahoma", "Sarabun", "Noto Sans Thai UI"];
+
+// Localized system-font names in the font picker can contain Devanagari even in an English UI.
+const DEVANAGARI_SAMPLE: &str = "इदेवनागरी";
+const DEVANAGARI_PREFERRED: &[&str] = &["Noto Sans Devanagari", "Kohinoor Devanagari", "Devanagari Sangam MN", "Mangal"];
+pub(crate) const DEVANAGARI_FACE: &str = "system-devanagari";
+
+pub(crate) fn devanagari_craft_fonts() -> impl Iterator<Item = &'static filmcraft_text::fonts::CraftFont> {
+    filmcraft_text::fonts::CRAFT_FONTS.iter().filter(|f| f.scripts.contains(&"Deva"))
+}
+
+fn devanagari_font() -> Option<Arc<FontData>> {
+    static FONT: OnceLock<Option<Arc<FontData>>> = OnceLock::new();
+    FONT.get_or_init(|| find_system_font(DEVANAGARI_SAMPLE, DEVANAGARI_PREFERRED)).clone()
+}
+
+#[cfg(test)]
+pub(crate) fn devanagari_available() -> bool {
+    devanagari_craft_fonts().next().is_some() || devanagari_font().is_some()
+}
 
 fn system_font() -> Option<Arc<FontData>> {
     static FONT: OnceLock<Option<Arc<FontData>>> = OnceLock::new();
@@ -108,6 +127,30 @@ pub(crate) fn install(fonts: &mut FontDefinitions) {
         }
     }
     install_thai(fonts);
+    install_devanagari(fonts);
+}
+
+/// Keep real Devanagari glyphs available in font names and document labels in every UI weight.
+fn install_devanagari(fonts: &mut FontDefinitions) {
+    let mut names = Vec::new();
+    for f in devanagari_craft_fonts() {
+        let name = format!("craft:{} {}", f.family, f.style);
+        fonts.font_data.insert(name.clone(), Arc::new(FontData::from_static(f.bytes)));
+        names.push(name);
+    }
+    if names.is_empty()
+        && let Some(font) = devanagari_font()
+    {
+        fonts.font_data.insert(DEVANAGARI_FACE.into(), font);
+        names.push(DEVANAGARI_FACE.into());
+    }
+    for stack in fonts.families.values_mut() {
+        for name in &names {
+            if !stack.contains(name) {
+                stack.push(name.clone());
+            }
+        }
+    }
 }
 
 /// Thai letters are in no other UI font, so the faces go last; craft-fonts first, else one

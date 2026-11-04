@@ -9,6 +9,11 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["upstream-branding"]
+# Embedders with their own identity can exclude ArtCraft trademark image bytes.
+upstream-branding = []
+
 [dependencies]
 craft-ui = { workspace = true }
 filmcraft-time = { workspace = true }
