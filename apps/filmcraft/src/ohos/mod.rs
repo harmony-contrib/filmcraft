@@ -180,6 +180,8 @@ pub fn start(ability: OpenHarmonyApp) -> Result<(), String> {
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_embed_viewports(true);
+            filmcraft_ui_egui::framework::install(&cc.egui_ctx, filmcraft_ui_egui::os_window::app_id())
+                .map_err(|error| format!("the UI runtime could not be installed: {error}"))?;
             filmcraft_ui_egui::install_ime_reset_callbacks(&cc.egui_ctx);
             let mut session = Session::default();
             let mut config = AutosaveConfig::new(&directory);

@@ -1,5 +1,5 @@
 //! Cached identity images for the editor. Upstream ArtCraft wordmarks are optional first-party
-//! trademarks (see `docs/brand/` and AGENTS.md §1.8); embedding hosts supply their own icon.
+//! trademarks (see `docs/brand/` and the attribution rules in AGENTS.md); embedding hosts supply their own icon.
 
 use std::borrow::Cow;
 
@@ -17,7 +17,7 @@ pub struct Branding {
 }
 
 pub(crate) fn name(branding: Option<&Branding>) -> &'static str {
-    branding.map_or("FilmCraft", |brand| brand.name)
+    branding.map_or_else(crate::os_window::name, |brand| brand.name)
 }
 
 /// Change identity in a translated application-owned label before inserting user text.

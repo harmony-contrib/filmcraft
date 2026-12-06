@@ -52,6 +52,9 @@ and runtime validation are separate work.
 
 ## Embedding in another application
 
+In the eframe app creator, call `filmcraft_ui_egui::framework::install(&cc.egui_ctx, app_id)`
+with the host application ID before installing the IME reset callbacks. Propagate any startup error.
+
 A host may set `HostHooks::branding` to `filmcraft_ui_egui::Branding { name, icon_png,
 attribution }`. The Home and About marks use its icon, About keeps upstream contributor/model
 credits, and the community badge opens the host's About window. The About menu item and

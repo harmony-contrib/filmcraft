@@ -41,6 +41,24 @@ impl TextEditState {
         (self.ed.caret.min(self.ed.anchor), self.ed.caret.max(self.ed.anchor))
     }
 
+    #[cfg(any(target_env = "ohos", test))]
+    fn select_utf16(&mut self, start: usize, end: usize) {
+        self.ed.anchor = utf16_byte_bounds(self.text.chars(), start).0;
+        self.ed.caret = utf16_byte_bounds(self.text.chars(), end).0;
+    }
+
+    #[cfg(any(target_env = "ohos", test))]
+    fn delete_utf16(&mut self, before: usize, after: usize) {
+        let at = self.ed.caret;
+        if self.ed.anchor == at
+            && let Some((left, right)) = self.text.split_at_checked(at)
+        {
+            self.ed.anchor = at - utf16_byte_bounds(left.chars().rev(), before).1;
+            self.ed.caret = at + utf16_byte_bounds(right.chars(), after).1;
+        }
+        self.changed |= self.delete_selection();
+    }
+
     /// Delete the sorted selection in place, collapse caret and anchor to its start and report
     /// whether anything was removed. This does not set the batch's changed flags; callers do.
     fn delete_selection(&mut self) -> bool {
@@ -53,6 +71,23 @@ impl TextEditState {
         self.ed.anchor = a;
         true
     }
+}
+
+/// Byte lengths up to the UTF-16 offset in either scan direction. The lengths differ only
+/// inside a surrogate pair: selection rounds down, deletion includes the entire character.
+#[cfg(any(target_env = "ohos", test))]
+fn utf16_byte_bounds(chars: impl Iterator<Item = char>, mut units: usize) -> (usize, usize) {
+    let mut bytes = 0;
+    for ch in chars {
+        if units == 0 {
+            break;
+        }
+        let next = bytes + ch.len_utf8();
+        let Some(remaining) = units.checked_sub(ch.len_utf16()) else { return (bytes, next) };
+        bytes = next;
+        units = remaining;
+    }
+    (bytes, bytes)
 }
 
 /// The per-event prologue: sync the live destination, consume IME-reset completions, and reject
@@ -335,17 +370,17 @@ fn apply_key_event(
 }
 
 /// One step for the editor, in the order the platform sent its events: an edit from
-/// [`craft_ui::ime::Composer`], or an empty input-method commit with nothing composing, which
+/// [`crate::ime_composer::Composer`], or an empty input-method commit with nothing composing, which
 /// the composer drops but which replaces the selection here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum TextStep {
-    Edit(craft_ui::ime::Edit),
+    Edit(crate::ime_composer::Edit),
     EmptyCommit,
 }
 
 /// Run the admitted events through the composer. Returns the steps and whether the composer
 /// ended a composition the platform input method may still hold.
-fn compose(composer: &mut craft_ui::ime::Composer, events: &[egui::Event], time: f64) -> (Vec<TextStep>, bool) {
+fn compose(composer: &mut crate::ime_composer::Composer, events: &[egui::Event], time: f64) -> (Vec<TextStep>, bool) {
     let mut steps = Vec::new();
     let mut interrupted = false;
     let mut start = 0;
@@ -370,7 +405,7 @@ fn compose(composer: &mut craft_ui::ime::Composer, events: &[egui::Event], time:
 /// Whether a step is the input method's (`from_ime`) and ends its composition (`terminal`). An
 /// insert is the input method's when it is one of the batch's committed texts, which it takes.
 fn step_origin(step: &TextStep, commits: &mut Vec<String>) -> (bool, bool) {
-    use craft_ui::ime::Edit;
+    use crate::ime_composer::Edit;
     match step {
         TextStep::EmptyCommit => (true, true),
         TextStep::Edit(Edit::Insert(text)) => match commits.iter().position(|commit| commit == text) {
@@ -381,6 +416,8 @@ fn step_origin(step: &TextStep, commits: &mut Vec<String>) -> (bool, bool) {
             None => (false, false),
         },
         TextStep::Edit(Edit::Preedit { .. } | Edit::DeleteSurrounding { .. } | Edit::DeleteSurroundingBytes { .. }) => (true, false),
+        #[cfg(target_env = "ohos")]
+        TextStep::Edit(Edit::SelectUtf16 { .. } | Edit::DeleteSurroundingUtf16 { .. }) => (true, true),
         TextStep::Edit(_) => (false, false),
     }
 }
@@ -396,7 +433,7 @@ fn apply_text_step(
     step: TextStep,
     from_ime: bool,
 ) -> EventFlow {
-    use craft_ui::ime::Edit;
+    use crate::ime_composer::Edit;
     let viewport = ui.ctx().viewport_id();
     let edit = match step {
         TextStep::EmptyCommit => return apply_ime_commit(app, state, target, ""),
@@ -405,6 +442,22 @@ fn apply_text_step(
     match edit {
         Edit::Preedit { text, .. } => {
             apply_preedit(app, viewport, target, &text);
+            EventFlow::Applied
+        }
+        #[cfg(target_env = "ohos")]
+        Edit::SelectUtf16 { .. } | Edit::DeleteSurroundingUtf16 { .. } if ime_event_is_stale(app, target) => EventFlow::Skip,
+        #[cfg(target_env = "ohos")]
+        Edit::SelectUtf16 { start, end } => {
+            state.select_utf16(start, end);
+            app.ime_composition = None;
+            app.ime_composition_viewport = None;
+            EventFlow::Applied
+        }
+        #[cfg(target_env = "ohos")]
+        Edit::DeleteSurroundingUtf16 { before, after } => {
+            state.delete_utf16(before, after);
+            app.ime_composition = None;
+            app.ime_composition_viewport = None;
             EventFlow::Applied
         }
         // text-input-v3/Wayland delete-surrounding arrives in UTF-8 bytes. Only whole
@@ -450,7 +503,7 @@ pub(super) fn text_edit(app: &mut FilmcraftApp, ui: &mut egui::Ui, v: &LayerView
     fr.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Text layer"));
     // while another field has the keyboard (a value typed in Properties) the keys are its own;
     // the text takes the keyboard back once nothing has it (#683)
-    if ui.memory(|m| m.focused().is_some_and(|f| f != eid)) {
+    if crate::framework::field_focused(ui.ctx(), Some(eid)) {
         ime_off(app, ui);
         return;
     }
@@ -473,7 +526,7 @@ pub(super) fn text_edit(app: &mut FilmcraftApp, ui: &mut egui::Ui, v: &LayerView
     let viewport = ui.ctx().viewport_id();
     if app.ime_composer_target != Some(composition_target) {
         app.ime_composer.discard(ui.ctx());
-        app.ime_composer = craft_ui::ime::Composer::new().with_owner(composition_target.owner);
+        app.ime_composer = crate::ime_composer::Composer::new().with_owner(composition_target.owner);
         app.ime_composer_target = Some(composition_target);
     }
     // A command, a control request or a caret move ended the composition: the composer drops
@@ -492,9 +545,25 @@ pub(super) fn text_edit(app: &mut FilmcraftApp, ui: &mut egui::Ui, v: &LayerView
     // handled later in this pass (caret placement, another layer, or ending the edit): the
     // composer sees it, so a composition keeps its marked text, and the events after it
     // belong to the new target.
+    //
+    // The runtime gives a pass at most one press, as its last pointer event, and holds what came
+    // after it for the next frame: the held events that lead the frame after a press the editor
+    // saw are that press's suffix, which the editor drops as it did when they shared the press's
+    // batch. Events that arrived in that frame after the press's pass are the user's and stay.
+    let press_frame_id = egui::Id::unique(TEXT_EDIT_ID).with("press_frame");
+    let frame = ui.ctx().cumulative_frame_nr();
+    let saw_press = ui.data(|d| d.get_temp::<u64>(press_frame_id)).is_some_and(|at| frame == at.wrapping_add(1));
+    let mut suffix = if saw_press { crate::framework::held_press_suffix(ui.ctx()) } else { 0 };
     let mut admitted = Vec::new();
     let mut pressed = false;
     for ev in events {
+        if suffix > 0 {
+            if !matches!(ev, egui::Event::PointerButton { pressed: true, .. }) {
+                suffix -= 1;
+                continue;
+            }
+            suffix = 0;
+        }
         if begin_text_event(app, ui, &state, composition_target, &ev).is_none() {
             continue;
         }
@@ -503,6 +572,9 @@ pub(super) fn text_edit(app: &mut FilmcraftApp, ui: &mut egui::Ui, v: &LayerView
         if pressed {
             break;
         }
+    }
+    if pressed {
+        ui.data_mut(|d| d.insert_temp(press_frame_id, frame));
     }
     let mut commits: Vec<String> = admitted
         .iter()
@@ -678,4 +750,29 @@ fn word_right(s: &str, i: usize) -> usize {
         it.next();
     }
     it.peek().map_or(s.len(), |(b, _)| i + b)
+}
+
+#[cfg(test)]
+mod ohos_tests {
+    use super::*;
+
+    #[test]
+    fn utf16_ime_edits_use_whole_characters_and_preserve_selection_direction() {
+        let mut state = TextEditState { ed: GfxEdit::default(), text: "甲😀😃z".into(), changed: false, stop: false, custom_mutations: true };
+        state.select_utf16(5, 2);
+        assert_eq!((state.ed.anchor, state.ed.caret), ("甲😀😃".len(), "甲".len()));
+        state.delete_utf16(usize::MAX, usize::MAX);
+        assert_eq!(state.text, "甲z");
+        assert!(state.changed);
+
+        state.text = "甲😀😃z".into();
+        state.select_utf16(3, 3);
+        state.delete_utf16(1, 1);
+        assert_eq!(state.text, "甲z");
+        assert_eq!((state.ed.anchor, state.ed.caret), ("甲".len(), "甲".len()));
+        state.select_utf16(usize::MAX, usize::MAX);
+        state.delete_utf16(usize::MAX, usize::MAX);
+        assert!(state.text.is_empty());
+        assert_eq!((state.ed.anchor, state.ed.caret), (0, 0));
+    }
 }
